@@ -432,9 +432,10 @@ export function createHttpServer(deps: HttpDeps): Server {
 		const repo = repoName(a, b);
 		const ref = url.searchParams.get("ref") ?? "";
 		if (is("GET", "repos", a, b, "branches")) return send(response, 200, await deps.host.branches(repo));
-		if (ref === "") throw new HttpError(400, "Say which branch with ?ref=.");
-		if (is("GET", "repos", a, b, "files")) return send(response, 200, await deps.host.files(repo, ref));
-		if (is("GET", "repos", a, b, "skills")) return send(response, 200, [...globalSkills(), ...(await projectSkills(repo, ref))]);
+		// A new branch with no chosen base has no ref yet: the default branch is what the picker can offer.
+		const resolved = ref === "" ? (await deps.host.branches(repo)).defaultBranch : ref;
+		if (is("GET", "repos", a, b, "files")) return send(response, 200, await deps.host.files(repo, resolved));
+		if (is("GET", "repos", a, b, "skills")) return send(response, 200, [...globalSkills(), ...(await projectSkills(repo, resolved))]);
 		throw notFound("That address");
 	}
 

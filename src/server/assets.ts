@@ -6,7 +6,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
-const SHARED_BROWSER_MODULES = ["references", "wav"] as const;
+const SHARED_BROWSER_MODULES = ["references", "wav", "start-target"] as const;
 
 const FONTS = [
 	{ dir: "@fontsource-variable/source-serif-4", files: ["source-serif-4-latin-opsz-normal.woff2"], licence: "LICENSE-source-serif-4.txt" },

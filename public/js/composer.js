@@ -3,6 +3,7 @@
 import { describeFailure, getJson, newRequestId, postJson, RequestFailed, uploadFile } from "./api.js";
 import { shrinkPhoto } from "./images.js";
 import { activeTrigger, insertReference, narrow } from "/shared/references.js";
+import { startTargetFromDataset } from "/shared/start-target.js";
 import { showToast } from "./toast.js";
 
 const DRAFTS_KEY = "pigui.drafts";
@@ -177,25 +178,46 @@ export function initComposer(form, opts = {}) {
 		renderButtons();
 	};
 
+	// On the New session page, where the first send starts the work: the chips above the field carry it, and a sheet
+	// can swap them at any time, so it is read when needed rather than kept.
+	const target = () => startTargetFromDataset(form.querySelector("[data-start-target]")?.dataset ?? {});
+
+	const refOf = (where) => (where.mode === "new" ? (where.base ?? "") : where.branch);
+
 	const fetchFiles = async () => {
 		if (mode === "session") {
 			const res = await getJson(`/api/sessions/${form.dataset.sessionId}/files`);
 			return res.files ?? [];
 		}
-		if (form.dataset.place === "local") {
-			const res = await getJson(`/api/local/files?dir=${encodeURIComponent(form.dataset.dir || "~")}`);
+		const where = target();
+		if (where?.place === "local") {
+			const res = await getJson(`/api/local/files?dir=${encodeURIComponent(where.dir)}`);
 			return res.files ?? [];
 		}
-		const [owner, name] = (form.dataset.repo || "").split("/");
-		const res = await getJson(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/files?ref=${encodeURIComponent(form.dataset.ref || "")}`);
+		if (where?.place !== "repo") return [];
+		const [owner, name] = where.repo.split("/");
+		const res = await getJson(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/files?ref=${encodeURIComponent(refOf(where))}`);
 		return res.files ?? [];
 	};
 
 	const fetchSkills = async () => {
 		if (mode === "session") return getJson(`/api/sessions/${form.dataset.sessionId}/skills`);
-		if (form.dataset.place === "local") return getJson(`/api/local/skills?dir=${encodeURIComponent(form.dataset.dir || "~")}`);
-		const [owner, name] = (form.dataset.repo || "").split("/");
-		return getJson(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/skills?ref=${encodeURIComponent(form.dataset.ref || "")}`);
+		const where = target();
+		if (where?.place === "local") return getJson(`/api/local/skills?dir=${encodeURIComponent(where.dir)}`);
+		if (where?.place !== "repo") return [];
+		const [owner, name] = where.repo.split("/");
+		return getJson(`/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/skills?ref=${encodeURIComponent(refOf(where))}`);
+	};
+
+	const startBody = (requestId, pending) => {
+		const where = target();
+		const opening = { requestId, text: pending.text, attachments: pending.attachments.map((a) => a.id) };
+		if (where?.place === "local") return { ...opening, place: "local", dir: where.dir };
+		const start =
+			where.mode === "continue"
+				? { kind: "continue", branch: where.branch, ...(where.from ? { from: where.from } : {}) }
+				: { kind: "new", ...(where.base ? { base: where.base } : {}) };
+		return { ...opening, place: "repo", repo: where.repo, start };
 	};
 
 	const refreshTrigger = () => {
@@ -236,6 +258,10 @@ export function initComposer(form, opts = {}) {
 	const send = async () => {
 		const empty = draft.text.trim() === "" && draft.attachments.length === 0;
 		if (empty || sending || uploading > 0 || disabled) return;
+		if (mode === "start" && target() === undefined) {
+			form.querySelector('[data-action="open-place"]')?.click();
+			return;
+		}
 		const requestId = draft.requestId ?? newRequestId();
 		const pending = { ...draft, requestId };
 		updateDraft(pending);
@@ -244,18 +270,7 @@ export function initComposer(form, opts = {}) {
 		try {
 			const attachmentIds = pending.attachments.map((a) => a.id);
 			if (mode === "start") {
-				const body =
-					form.dataset.place === "local"
-						? { requestId, place: "local", dir: form.dataset.dir || "~", text: pending.text, attachments: attachmentIds }
-						: {
-								requestId,
-								place: "repo",
-								repo: form.dataset.repo,
-								start: form.dataset.branchMode === "continue" ? { kind: "continue", branch: form.dataset.ref } : { kind: "new", base: form.dataset.ref },
-								text: pending.text,
-								attachments: attachmentIds,
-							};
-				const { id } = await postJson("/api/sessions", body);
+				const { id } = await postJson("/api/sessions", startBody(requestId, pending));
 				updateDraft({ text: "", attachments: [] });
 				location.href = `/s/${id}`;
 				return;
@@ -348,12 +363,19 @@ export function initComposer(form, opts = {}) {
 		}
 	});
 
+	// A sheet changed where the work starts: the files and skills on offer are another clone's.
+	form.addEventListener("target-change", () => {
+		candidates = { files: undefined, skills: undefined };
+		trigger = undefined;
+		renderPicker();
+	});
+
 	form.addEventListener("submit", (event) => {
 		event.preventDefault();
 		void send();
 	});
 
-	// Hydrate initial draft and focus on keyboard devices (or always on /start).
+	// Hydrate initial draft and focus on keyboard devices (or always on the New session page).
 	textarea.value = draft.text;
 	resizeTextarea();
 	renderAttachments();
