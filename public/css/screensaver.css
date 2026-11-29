@@ -13,13 +13,13 @@
 	right: 0;
 	bottom: 0;
 	width: 500px;
-	height: 500px;
+	height: auto;
 }
 
 @media (max-width: 520px) {
 	.screensaver img {
 		width: 70vmin;
-		height: 70vmin;
+		height: auto;
 	}
 }
 }

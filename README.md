@@ -85,7 +85,7 @@ npm run build        # esbuild bundle of the app + service worker, fonts, drawn 
 
 The server runs its TypeScript directly (Node's type stripping); there is no server build step.
 
-The screensaver is `/girl.gif` (500x500, lower right, after five idle minutes in a session whose plan is approved and not yet reported; any input dismisses it). Drop the gif at `src/client/public/girl.gif`; without it the screensaver disables itself.
+The screensaver is `/girl.gif` (lower right, after five idle minutes in a session whose plan is approved and not yet reported; any input dismisses it). Drop the gif at `public/girl.gif`; without it the screensaver disables itself.
 
 ## Run fake mode
 

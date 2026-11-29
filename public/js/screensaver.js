@@ -28,7 +28,6 @@ function show() {
 	const img = document.createElement("img");
 	img.src = "/girl.gif";
 	img.width = 500;
-	img.height = 500;
 	img.alt = "";
 	img.addEventListener("error", () => {
 		failed = true;
